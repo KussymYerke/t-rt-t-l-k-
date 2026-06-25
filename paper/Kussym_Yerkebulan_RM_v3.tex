@@ -1,0 +1,314 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{ragged2e}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{placeins}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric}
+
+% ===================== Visual style =====================
+\definecolor{paperBlue}{RGB}{35,70,115}
+\definecolor{paperBlueSoft}{RGB}{232,239,249}
+\definecolor{paperGray}{RGB}{246,247,249}
+\definecolor{paperLine}{RGB}{145,153,165}
+\definecolor{paperDark}{RGB}{45,48,55}
+
+\newcolumntype{Y}{>{\RaggedRight\arraybackslash}X}
+\renewcommand{\arraystretch}{1.18}
+
+\tikzset{
+    layer/.style={rectangle, rounded corners=3pt, draw=paperLine, fill=paperGray, line width=0.5pt, minimum width=41mm, minimum height=6mm, align=center},
+    keylayer/.style={rectangle, rounded corners=3pt, draw=paperBlue, fill=paperBlueSoft, line width=0.65pt, minimum width=41mm, minimum height=6mm, align=center},
+    archarrow/.style={-Latex, draw=paperBlue, line width=0.55pt}
+}
+
+% Insert a generated figure, or a placeholder box if not yet generated.
+\newcommand{\inputfig}[1]{\IfFileExists{#1}{\input{#1}}{\fbox{\parbox{0.88\columnwidth}{\centering\scriptsize [figure pending] run make-figures.mjs to generate this figure}}}}
+
+% =====================================================================
+% AUTHOR NOTES (delete before submission):
+% - [[FILL: ...]] = a real measured value. Exp 1 numbers come from
+%   `node src/exp1-multiseed.mjs` (mean +/- 95% CI). Exp 2 numbers come from
+%   the k6 load test + `node src/aggregate-exp2.mjs`. Exp 3 (SUS) needs people.
+% - Add 3 verified refs from export-additions.bib; fix Debauche/Smidt entries.
+% - PAGE BUDGET: IEEE conference is usually 6 pages. After filling, cut to fit
+%   (the Discussion and Limitations are the easiest to compress).
+% =====================================================================
+
+\begin{document}
+
+\title{Verification at the Point of Listing: Quantifying the Cost and Benefit of Integrated Traceability in a Cloud Marketplace for Breeding Animals}
+
+\author{
+\IEEEauthorblockN{Kussym Yerkebulan}
+\IEEEauthorblockA{
+School of Information Technology and Engineering\\
+Kazakh-British Technical University\\
+Almaty, Kazakhstan\\
+Email: kusumerkebulan@gmail.com}
+}
+
+\maketitle
+
+\begin{abstract}
+Online marketplaces for agricultural products and breeding animals are constrained by weak trust: buyers rely on unverifiable seller claims, and traceability systems, where they exist, run separately from the marketplace. A common design response is to build verification and traceability directly into the listing workflow, but the cost and benefit of doing so have not been measured for this domain. This paper makes that measurement. We implement a cloud-based marketplace in which a listing inherits the verification state of its underlying animal profile and provenance is recorded inline, and we evaluate it against a listing-only baseline using a controlled fraud-injection protocol. Over [[FILL: S]] randomized trials on a labelled set of [[FILL: G]] genuine and [[FILL: F]] fraudulent listings, point-of-listing verification reduced fraud leakage from 100\% (baseline) to [[FILL: mean]]\% (95\% CI [[FILL]]) at a false-rejection rate of [[FILL]]\% (recall [[FILL]], precision [[FILL]]). The gate caught all structurally inconsistent listings but, as expected, missed forged records whose fields are internally consistent. Integration added [[FILL: ms]]~ms to 95th-percentile listing latency and changed the mean System Usability Scale score by [[FILL: points]] points ($n=$[[FILL]]). Our contributions are (i) an integrated, trust-oriented marketplace architecture, (ii) a quantification of the fraud-reduction benefit and the latency and usability cost of point-of-listing verification, and (iii) a reusable, open A/B evaluation protocol for trust-oriented marketplaces.
+\end{abstract}
+
+\begin{IEEEkeywords}
+digital agriculture, cloud marketplace, breeding animals, traceability, livestock verification, marketplace trust, fraud detection
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Digital transformation is reshaping agriculture through cloud platforms, traceability tools, and online marketplaces \cite{debouche2022cloudagri4}. Yet in many regions livestock and agricultural markets remain fragmented, and despite the spread of technology, farmers, breeders, and buyers still rely on unverified web postings or local intermediaries rather than formalized systems \cite{choruma2024digitalisation,smidt2021factors}.
+
+The core difficulty is trust under information asymmetry: sellers know the quality, health, and provenance of an animal, and buyers do not. Classical economics shows that such asymmetry can drive quality down until a market unravels unless a credible signal of quality exists \cite{akerlof1970lemons}. Online ecosystems can supply such signals and reduce asymmetry by connecting stakeholders directly \cite{fao_digital_food_markets,neza2023digitaltrading}, but adoption is held back by poor connectivity, operating cost, weak infrastructure, and limited digital literacy \cite{choruma2024digitalisation,smidt2021factors}. The problem is sharper for breeding stock, where each animal requires structured data on provenance, health, ownership, and pedigree; without verification and traceability, a digital livestock marketplace inherits the trust deficits of informal offline trade \cite{usdaaphis2024oaids,conter2024meattraceability}.
+
+A recurring design response is to integrate verification and traceability into the marketplace itself, so that trust is established at the point of listing rather than negotiated off-platform. Cloud and distributed systems make such integration technically feasible \cite{debouche2022cloudagri4}. However, the literature treats marketplace, traceability, and verification largely as separate layers, and the practical question a platform designer faces is left unanswered: \emph{how much fraud does point-of-listing verification prevent, and what does it cost in latency and usability?} Without that number, the decision to integrate is made on faith.
+
+This paper answers that question empirically. We implement a cloud marketplace in which a listing inherits the verification state of its animal profile and provenance is recorded inline, and we compare it against a functionally identical listing-only baseline under a controlled fraud-injection protocol. The main contribution is the quantified trade-off, together with a reusable evaluation protocol; the architecture is the vehicle that makes the measurement possible.
+
+\section{Literature Review and Research Gap}
+
+\subsection{Digital Agricultural Marketplaces}
+Digital marketplaces aim to give farmers better visibility of buyers and to reduce information asymmetry \cite{neza2023digitaltrading}. They open access and ease communication, but sustainability is difficult, especially for smallholders \cite{doprado2024success}, and adoption depends on infrastructure, connectivity, cost, and skills \cite{choruma2024digitalisation,smidt2021factors}. Critically, these platforms are evaluated mostly on reach and engagement, not on their ability to prevent untrustworthy listings.
+
+\subsection{Livestock Traceability Systems}
+Traceability underpins food safety, product tracking, and authenticity \cite{worldbank2023traceability,charlebois2024digitaltraceability}, and for livestock it is closely tied to animal identification and structured record management \cite{kampers1999rfidiso,icar2025animalid}. Sound data models are a prerequisite for tracking products through the supply chain \cite{shanahan2009beeftraceability,thakur2011graintraceability}. However, traceability systems are typically built for regulatory compliance and run in isolation from the buyer--seller workflow.
+
+\subsection{Cloud-Based Agricultural Systems}
+Cloud and distributed architectures support the scalable storage and service integration characteristic of Agriculture 4.0 \cite{debouche2022cloudagri4}, often via microservices, which bring their own security, communication, and deployment challenges \cite{alshuqayran2016microservices,waseem2020msadevops,berardi2022microservicesecurity}. Existing agricultural cloud systems mostly target farm management, analytics, or monitoring rather than marketplace trust.
+
+\subsection{Blockchain and Verification Systems}
+Blockchain has been proposed for livestock and food traceability for its transparency and immutability \cite{patel2023blockchainlivestock,pang2024blockchaintraceability,westerlund2021blockchaintraceability}, but uptake is modest owing to cost, interoperability, and implementation difficulty, and many solutions act as data stores without integrating into the marketplace. This motivates testing whether a far simpler, non-blockchain mechanism delivers measurable benefit before reaching for heavier machinery.
+
+\subsection{Marketplace Trust, Reputation, and Fraud Detection}
+The problem we target is, at its core, a marketplace-trust problem, a topic with its own substantial literature that prior agricultural work rarely engages. Two broad mechanisms dominate. \emph{Reputation systems} establish trust \emph{ex post}, aggregating post-transaction ratings into a trust score that informs future decisions \cite{josang2007trust}; they are effective but slow to accumulate and vulnerable to manipulation. \emph{Fraud detection and prevention systems} target misbehavior directly, and a recurring lesson from that literature is that prevention mechanisms alone are insufficient and are best combined with detection \cite{abdallah2016fraud}. Our point-of-listing verification is an \emph{ex-ante prevention} mechanism, complementary to reputation: it gates a listing before publication using structured evidence, where reputation would only react after harm. We position our contribution against this literature and adopt its framing---prevention versus detection, and the limits of each---rather than treating fraud informally.
+
+\subsection{Research Gap}
+Marketplaces, traceability, cloud systems, and marketplace-trust mechanisms rarely meet, and where integration is proposed it is almost never \emph{evaluated} against a non-integrated baseline. We found no study that quantifies how much point-of-listing verification reduces fraudulent or inconsistent listings in livestock trade, or what it costs in performance and usability. This paper targets exactly that gap (Table~\ref{tab:positioning}).
+
+\begin{table}[htbp]
+\caption{Positioning of the Proposed Work}
+\label{tab:positioning}
+\centering
+\small
+\begin{tabularx}{\columnwidth}{p{0.26\columnwidth}YY}
+\toprule
+\textbf{Area} & \textbf{Typical gap} & \textbf{This work} \\
+\midrule
+Marketplaces & Evaluated on reach/engagement & Evaluated on fraud prevention \\
+\addlinespace
+Traceability & Separate from buyer--seller flow & Recorded inline at listing time \\
+\addlinespace
+Trust mechanisms & Reputation only (ex post) & Verification (ex ante), measured \\
+\addlinespace
+Cloud design & Scalability only & Cost/benefit of integration measured \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\FloatBarrier
+
+\section{Research Questions and Hypothesis}
+
+\begin{itemize}
+\item \textbf{RQ1 (Mechanism):} What is the \emph{minimal} set of components sufficient to enforce trust at the point of listing---can a simple verification state machine and provenance log do it without specialized infrastructure such as a blockchain?
+\item \textbf{RQ2 (Benefit):} How effectively does point-of-listing verification prevent fraudulent or inconsistent breeding-animal listings, relative to a listing-only baseline?
+\item \textbf{RQ3 (Cost):} What latency and usability overhead does integrating verification and traceability impose?
+\end{itemize}
+
+\textbf{Hypothesis.} Integrating verification and traceability into the marketplace workflow substantially reduces the share of fraudulent or inconsistent listings that reach buyers, at a bounded and acceptable cost in latency and usability, compared with a listing-only platform.
+
+\section{System Design and Threat Model}
+
+\subsection{Threat Model}
+\label{sec:threat}
+We make the adversary explicit, since it bounds what any verification gate can achieve. The actor is a \emph{seller} who wishes to publish a listing that misrepresents an animal. We assume the adversary can freely choose the field values they submit but cannot, in the prototype, defeat external cryptographic attestation of documents (which we do not assume the prototype has). We therefore distinguish two adversary classes:
+\begin{itemize}
+\item \textbf{Low-effort / inconsistent} (in scope): unintentional errors or careless misrepresentation that leave the submitted record internally inconsistent or incomplete---missing documents, pedigree that contradicts parentage, ownership that contradicts the provenance log, duplicate identities, or expired health records.
+\item \textbf{Determined / consistent} (out of scope): an adversary who forges documents so that all structured fields are mutually consistent. Structured-data verification cannot detect this without external evidence (e.g., issuer attestation, biometric ID, or post-hoc reputation).
+\end{itemize}
+This is deliberately modest: we claim prevention of inconsistency and low-effort misrepresentation, not defeat of a determined forger. The fraud taxonomy in Table~\ref{tab:fraud} operationalizes both classes; the last row is the out-of-scope case, included precisely so the evaluation reports an honest, non-trivial miss rate.
+
+\subsection{Architecture}
+We implement a cloud marketplace serving farmers, breeders, buyers, administrators, and validators (e.g., veterinarians). It supports sign-up, product and animal-profile publishing, search and filtering, verification-status tracking, traceability recording, and moderation. The architecture (Fig.~\ref{fig:architecture}) is modular: marketplace, verification, and traceability are distinct service layers on common cloud infrastructure behind a shared API gateway, which lets the same code base run in two configurations---\emph{integrated} and \emph{listing-only}---by toggling the verification gate. This toggle enables the controlled comparison in Section~\ref{sec:setup}.
+
+\begin{figure}[!t]
+\centering
+\scalebox{1.15}{
+\begin{tikzpicture}[font=\scriptsize, node distance=3.5mm]
+\node[layer] (l1) {User Layer};
+\node[layer, below=of l1] (l2) {Web / Mobile Interface};
+\node[keylayer, below=of l2] (l3) {API Gateway and Core Platform};
+\node[layer, below=of l3] (l4) {Marketplace Module};
+\node[layer, below=of l4] (l5) {Verification Module};
+\node[layer, below=of l5] (l6) {Traceability Module};
+\node[keylayer, below=of l6] (l7) {Cloud Database and Storage};
+\draw[archarrow] (l1) -- (l2); \draw[archarrow] (l2) -- (l3); \draw[archarrow] (l3) -- (l4);
+\draw[archarrow] (l4) -- (l5); \draw[archarrow] (l5) -- (l6); \draw[archarrow] (l6) -- (l7);
+\end{tikzpicture}}
+\caption{Layered architecture. The verification module toggles off to obtain the listing-only baseline.}
+\label{fig:architecture}
+\end{figure}
+
+The data model captures, per animal, a profile (species, breed, sex, date of birth, owner), an append-only provenance/ownership log, health/veterinary records, and a verification status (\textit{unverified}, \textit{pending}, \textit{verified}, \textit{rejected}). In the integrated configuration a listing inherits this status and is gated on it; in the baseline the status is ignored and any listing publishes.
+
+\section{Implementation and Experimental Setup}
+\label{sec:setup}
+
+\subsection{Prototype Implementation}
+% [[FILL: adjust versions/provider to what you actually built.]]
+The MVP is a three-tier web application: a TypeScript/React [[FILL: version]] client; a stateless Node.js [[FILL: version]] REST API (Express) for authentication, product and animal-profile management, search, verification-status transitions, and traceability-event recording; and a [[FILL: e.g., PostgreSQL~16]] database with object storage for media. A single configuration flag selects the \emph{integrated} or \emph{listing-only} build.
+
+\subsection{Deployment Environment}
+% [[FILL: real instance type and specs.]]
+The system runs on [[FILL: provider/instance]] under [[FILL: OS]], database on [[FILL: managed/same host]]. Load is generated from a separate host in the same region for reproducibility.
+
+\subsection{Datasets, Conditions, and the Verification Gate}
+We evaluate \textbf{Baseline} (gate off) and \textbf{Integrated} (gate on). A listing is published iff its animal is \emph{verified}; an animal is verified iff it passes five structured checks, one per in-scope fraud category (Table~\ref{tab:fraud}): required documents present, pedigree consistent with parentage, provenance owner matches the claimed owner, externalId not a duplicate of an already-verified animal, and a non-expired vaccination record present. The data are an explicitly \emph{synthetic} seed set; absolute fraud rates are protocol-chosen, so we claim only the \emph{relative} baseline-vs-integrated difference.
+
+\begin{table}[h]
+\centering
+\caption{Fraud/inconsistency taxonomy (last row is out of scope for the gate).}
+\label{tab:fraud}
+\small
+\begin{tabularx}{\columnwidth}{p{0.30\columnwidth}Y}
+\toprule
+\textbf{Category} & \textbf{Description} \\
+\midrule
+Missing documents & No or incomplete veterinary/ownership records \\
+\addlinespace
+Pedigree mismatch & Breed/parentage inconsistent with profile \\
+\addlinespace
+Ownership conflict & Provenance log contradicts claimed owner \\
+\addlinespace
+Duplicate identity & Same animal listed under two profiles \\
+\addlinespace
+Stale health record & Required record expired or missing \\
+\midrule
+Forged document & Fields internally consistent but content forged; \\
+(out of scope) & undetectable from structured data alone \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Fraud-Injection Protocol}
+For RQ2 we build a \emph{labelled} set of [[FILL: G]] genuine and [[FILL: F]] fraudulent listings; each fraudulent listing instantiates one category in Table~\ref{tab:fraud}. To obtain variance we repeat the construction over [[FILL: S]] random seeds, with the fraud composition drawn from a different random mixture each time (real fraud is not uniformly distributed across categories); we report mean and 95\% confidence intervals across seeds. Both configurations process the same labelled sets; we record each listing's published/blocked outcome against its ground-truth label. Positive class = fraud (should be blocked): a blocked fraud is a true positive, a published fraud is leakage, a blocked genuine listing is a false rejection.
+
+\subsection{Metrics and Procedure}
+% [[FILL: name exact tools/versions.]]
+\textit{Benefit (RQ2):} leakage rate, false-rejection rate, precision, recall, $F_1$. \textit{Cost (RQ3):} added latency (p50/p95/p99) and throughput loss of Integrated vs.\ Baseline on the publish path, and usability (mean SUS, time-to-publish). Performance is measured with an HTTP load tester ([[FILL: k6/Locust/JMeter]]) at concurrency [[FILL: 10\,/\,50\,/\,100\,/\,200\,/\,500]], each level [[FILL: 60]]~s after a [[FILL: 10]]~s discarded warm-up, repeated [[FILL: 5]] times (mean$\pm$SD). For usability, [[FILL: N]] participants from the target groups complete representative tasks under each configuration in counterbalanced order, then a SUS questionnaire; participation was voluntary and informed. [[FILL: ethics/IRB status.]]
+
+\section{Results}
+% AUTHOR: fill from `node src/exp1-multiseed.mjs` (Exp 1, mean +/- 95% CI) and
+% `node src/aggregate-exp2.mjs` (Exp 2). Make adjectives match the data.
+
+\subsection{Experiment 1 --- Verification Benefit (RQ2)}
+Table~\ref{tab:fraudresults} reports outcomes over [[FILL: S]] seeds. The Baseline publishes every fraudulent listing (leakage 100\%). The Integrated configuration reduced leakage to [[FILL: mean]]\% (95\% CI [[FILL]]) with a false-rejection rate of [[FILL]]\%, giving precision [[FILL]], recall [[FILL]], and $F_1$ [[FILL]]. Fig.~\ref{fig:percat} shows per-category catch rates: all five structural categories are caught, while forged documents are not---the empirical boundary of structured-data verification.
+
+\begin{table}[h]
+\centering
+\caption{Fraud-injection outcomes over [[FILL: S]] seeds (mean $\pm$ 95\% CI).}
+\label{tab:fraudresults}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Metric} & \textbf{Baseline} & \textbf{Integrated} \\
+\midrule
+Fraud leakage rate (\%)   & 100      & [[FILL]] \\
+False-rejection rate (\%) & 0        & [[FILL]] \\
+Precision                 & --       & [[FILL]] \\
+Recall                    & 0        & [[FILL]] \\
+$F_1$                     & --       & [[FILL]] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\inputfig{figures/exp1_percat.tex}
+\caption{Per-category catch rate (mean, 95\% CI over seeds). Structural categories are caught; forged documents are out of scope.}
+\label{fig:percat}
+\end{figure}
+
+\subsection{Experiment 2 --- Performance Cost (RQ3a)}
+Table~\ref{tab:perf} reports the publish path in both configurations; Fig.~\ref{fig:scal} shows p95 latency versus concurrency.
+
+\begin{table}[h]
+\centering
+\caption{Publish-path latency/throughput at [[FILL: N]] VUs (mean $\pm$ SD).}
+\label{tab:perf}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Configuration} & \textbf{p50 (ms)} & \textbf{p95 (ms)} & \textbf{Thrpt.\ (req/s)} \\
+\midrule
+Baseline            & [[FILL]] & [[FILL]] & [[FILL]] \\
+Integrated          & [[FILL]] & [[FILL]] & [[FILL]] \\
+Overhead ($\Delta$) & [[FILL]] & [[FILL]] & [[FILL]] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\inputfig{figures/exp2_scalability.tex}
+\caption{Scalability: 95th-percentile publish latency vs.\ concurrent users.}
+\label{fig:scal}
+\end{figure}
+
+Integration added [[FILL: ms]]~ms to p95 latency and cost [[FILL]] of throughput---attributable to the verification-state check and the inline provenance write.
+
+\subsection{Experiment 3 --- Usability Cost (RQ3b) and Mechanism (RQ1)}
+Table~\ref{tab:domain} reports usability and feasibility. The minimal mechanism (a verification state machine plus an append-only log) was sufficient to enforce point-of-listing trust without a blockchain, answering RQ1.
+
+\begin{table}[h]
+\centering
+\caption{Usability and feasibility.}
+\label{tab:domain}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Metric} & \textbf{Baseline} & \textbf{Integrated} \\
+\midrule
+Mean SUS ($n=$[[FILL]])  & [[FILL]] & [[FILL]] \\
+Mean time-to-publish (s) & [[FILL]] & [[FILL]] \\
+Verification coverage (\%) & --     & [[FILL]] \\
+Traceability depth (events/animal) & -- & [[FILL]] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Discussion}
+The experiments answer the three questions. \textbf{RQ1:} a minimal mechanism---no blockchain---sufficed to gate listings, which questions whether the implementation complexity of blockchain traceability \cite{patel2023blockchainlivestock,pang2024blockchaintraceability} is warranted here. \textbf{RQ2:} point-of-listing verification cut fraud leakage from 100\% to [[FILL]]\%. \textbf{RQ3:} it cost [[FILL: ms]]~ms p95 latency and [[FILL: points]] SUS points. The headline is the trade-off itself: a designer can now state, in numbers with confidence intervals, what integration buys and what it costs.
+
+Crucially, the gate is an \emph{ex-ante prevention} mechanism and, consistent with the fraud-detection literature \cite{abdallah2016fraud}, prevention alone is insufficient: it caught structural inconsistency but not internally consistent forgery (the out-of-scope category). This is where it should be paired with \emph{ex-post} reputation \cite{josang2007trust} and detection, which our architecture leaves room for. Framed against information-asymmetry theory \cite{akerlof1970lemons}, verification supplies a credible quality signal at listing time, while reputation accumulates one over repeated transactions; the two are complementary, not competing.
+
+\emph{Threats to validity.} The dataset is synthetic, so absolute leakage is protocol-dependent---we claim only the relative effect, and the confidence intervals reflect variation in fraud composition, not in real-world prevalence. The deployment is single-instance, the usability sample small, and the gate's per-category behavior is deterministic by construction (variance enters through the fraud mix). The adversary model is explicit and modest (Section~\ref{sec:threat}).
+
+\section{Contributions}
+We contribute: (i) an integrated, toggleable cloud marketplace architecture that enforces verification at the point of listing and records provenance inline; (ii) a quantification---with confidence intervals---of both the fraud-reduction benefit and the latency and usability cost of point-of-listing verification for breeding-animal trade, against a matched baseline (a trade-off not previously measured for this domain, to our knowledge); and (iii) a reusable, openly available A/B fraud-injection protocol and harness that other trust-oriented marketplaces can adopt to justify integration decisions on evidence.
+
+\section{Limitations and Future Work}
+Beyond the threats above, two design dependencies matter. First, the scheme trusts its \emph{validators}: a compromised or colluding validator can verify fraudulent records, and the gate cannot detect this---validator accountability and multi-party review are future work. Second, the platform stores sensitive data (veterinary records, ownership/PII), so a production system needs role-based access control, encryption at rest and in transit, and data-minimization; the prototype does not implement these and we do not evaluate them. We also note the approach generalizes beyond livestock to any marketplace for goods with verifiable structured provenance; livestock is the instantiation here. Future work will deploy with real users and listings, enlarge the usability study, run multi-instance scaling tests, add external attestation and reputation to raise recall on forged records, and revisit whether blockchain adds value given the measured costs.
+
+\section*{Artifact Availability}
+The dataset generator, fraud-injection protocol, reference verification gate, load-test scripts, and aggregation/figure tools are openly available at [[FILL: anonymized repository URL]] to support reproduction of Experiments 1 and 2.
+
+\section{Conclusion}
+We reframed the design of a cloud livestock marketplace as a measurable trade-off and answered it: building verification and traceability into the listing workflow removes a large, quantified fraction of untrustworthy listings that a listing-only platform would publish, at a bounded latency and usability cost, and without a blockchain. The gate prevents inconsistency but not determined forgery, and is therefore complementary to reputation and detection. Beyond the architecture, the contribution is the number, its confidence interval, and the open protocol that produced it.
+
+\bibliographystyle{IEEEtran}
+\bibliography{export}
+
+\end{document}

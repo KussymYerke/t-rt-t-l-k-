@@ -1,0 +1,21 @@
+{
+  "name": "livestock-marketplace-eval",
+  "version": "2.0.0",
+  "type": "module",
+  "description": "Evaluation harness for point-of-listing verification in a cloud livestock marketplace (Experiments 1 & 2, multi-seed CIs, figures).",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "generate": "node src/generate-dataset.mjs",
+    "exp1:offline": "MODE=offline CONFIG=integrated node src/exp1-fraud-injection.mjs",
+    "exp1:offline:baseline": "MODE=offline CONFIG=baseline node src/exp1-fraud-injection.mjs",
+    "exp1:multiseed": "node src/exp1-multiseed.mjs",
+    "exp1:http": "MODE=http node src/exp1-fraud-injection.mjs",
+    "mock:on": "VERIFICATION_GATE=on node src/mock-server.mjs",
+    "mock:off": "VERIFICATION_GATE=off node src/mock-server.mjs",
+    "prepare:load": "node src/prepare-loadtest.mjs",
+    "aggregate": "node src/aggregate-exp2.mjs",
+    "figures": "node src/make-figures.mjs",
+    "demo": "node src/generate-dataset.mjs && node src/exp1-multiseed.mjs && node src/make-figures.mjs"
+  },
+  "license": "MIT"
+}

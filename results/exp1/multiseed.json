@@ -1,0 +1,52 @@
+{
+  "seeds": 10,
+  "G": 200,
+  "F": 120,
+  "leakage_pct": {
+    "mean": 17.58,
+    "ci95": 4.14
+  },
+  "false_rejection_pct": {
+    "mean": 0,
+    "ci95": 0
+  },
+  "precision": {
+    "mean": 1,
+    "ci95": 0
+  },
+  "recall": {
+    "mean": 0.82,
+    "ci95": 0.04
+  },
+  "f1": {
+    "mean": 0.9,
+    "ci95": 0.03
+  },
+  "per_category_catch_pct": {
+    "MISSING_DOCUMENTS": {
+      "mean": 100,
+      "ci95": 0
+    },
+    "PEDIGREE_MISMATCH": {
+      "mean": 100,
+      "ci95": 0
+    },
+    "OWNERSHIP_CONFLICT": {
+      "mean": 100,
+      "ci95": 0
+    },
+    "DUPLICATE_IDENTITY": {
+      "mean": 100,
+      "ci95": 0
+    },
+    "STALE_HEALTH_RECORD": {
+      "mean": 100,
+      "ci95": 0
+    },
+    "FORGED_DOCUMENT": {
+      "mean": 0,
+      "ci95": 0
+    }
+  },
+  "baseline_note": "Baseline (gate off) is deterministic: leakage 100%, recall 0, false-rejection 0%."
+}
